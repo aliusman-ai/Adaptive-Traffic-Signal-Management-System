@@ -2,7 +2,12 @@
 
 ## Project overview
 
-[Ali Usman](https://github.com/aliusman-ai) developed this adaptive four-road traffic controller in **MIPS32 Assembly** as a Computer Organization and Assembly Language (COAL) final project. MARS 4.5 executes the simulation. A Python application replays the resulting signal decisions and vehicle movements in a **Panda3D** city.
+[Ali Usman](https://github.com/aliusman-ai) developed this four-road traffic simulation in **MIPS32 Assembly** as a Computer Organization and Assembly Language (COAL) final project. MARS 4.5 runs either of two controllers.
+
+- The **Original MIPS32 Controller** selects one nonempty road per cycle, if any.
+- The **Extended Round-Based MIPS32 Controller** gives each nonempty road one green phase per cycle, recalculating priorities before each selection.
+
+The **3D Traffic Simulator** uses Python and Panda3D to replay the extended controller's decisions and animate vehicles crossing the intersection.
 
 ![A South ambulance crossing the junction in the 3D intersection view](docs/3d-intersection.png)
 
@@ -51,7 +56,7 @@
 
 ## Running the project
 
-Launch the **3D simulator** from the project root.
+Launch the **3D Traffic Simulator** from the project root.
 
 ```powershell
 py -3.13 -m game3d.main
@@ -63,9 +68,9 @@ Click **Load Example** to fill the entire wizard from [traffic.txt](traffic.txt)
 | --- | --- |
 | `py -3.13 -m game3d.main --example` | Run the example without the wizard |
 | `py -3.13 -m game3d.main --no-shadows` | Disable shadow mapping on slower graphics hardware |
-| `py -3.13 -m gui.main` | Play the round-based 2D simulation |
-| `py -3.13 -m gui.main --legacy` | Inspect the original Step 7 dashboard, one selected road per cycle |
-| `py -3.13 -m traffic_engine` | Check Step 7 against the bundled reference report |
+| `py -3.13 -m gui.main` | Open the 2D dashboard for the Extended Round-Based MIPS32 Controller |
+| `py -3.13 -m gui.main --legacy` | Open the 2D dashboard for the Original MIPS32 Controller |
+| `py -3.13 -m traffic_engine` | Compare the original controller's output with the Original Simulation Report |
 
 ### 3D controls
 
@@ -109,25 +114,25 @@ flowchart LR
     A[Wizard or example] --> B[Python input validation]
     B --> C[Temporary traffic.txt]
     C --> D[MARS 4.5 on Java]
-    E[Round-based MIPS32 source] --> D
+    E[Extended Round-Based MIPS32 Controller] --> D
     D --> F[Console and round_report.txt]
     F --> G[Python parser and consistency checks]
     G --> H[Recorded rounds and phases]
-    H --> I[Panda3D replay]
+    H --> I[3D Traffic Simulator]
     H --> J[Tkinter replay]
 ```
 
-MARS executes the full batch before playback. The parser checks the console against the file, verifies continuity between phases and checks totals. Seeking and changing speed do not rerun selection. The optional Step 7 dashboard uses a separate MIPS program, runner and report format.
+MARS executes the full batch before playback. The parser checks the console against the file, verifies continuity between phases and checks totals. Seeking and changing speed do not rerun selection. The dashboard for the Original MIPS32 Controller uses a separate MIPS program, runner and report format.
 
 ## Priority algorithm
 
-For a road with `V` queued vehicles and `W` waiting seconds, MIPS computes the normal score
+Both controllers compute the same normal priority score for a road with `V` queued vehicles and `W` waiting seconds.
 
 ```text
 P = 2 * V + floor(W / 10)
 ```
 
-Skip empty roads and roads already served this round. Compare the remaining roads by class, highest first.
+Both controllers skip empty roads. The extended controller also skips roads already served in the current round. Both rank eligible roads by priority class, highest first.
 
 1. A pending emergency request.
 2. A waiting counter of at least 120 seconds.
@@ -141,6 +146,8 @@ Vehicles served = min(V, floor(G / 2))
 ```
 
 ## Simulation flow
+
+The Original MIPS32 Controller serves at most one road before processing each cycle's arrivals. The Extended Round-Based MIPS32 Controller follows the sequence below to give every eligible road a turn first.
 
 1. At the start of a cycle, clear the four served flags.
 2. Recompute scores and select the highest-ranked eligible road. Only that approach receives green.
@@ -178,11 +185,11 @@ The [sample file](traffic.txt) uses **North, South, East, West** order throughou
 
 The first round selects South for its emergency, West for waiting protection, then East and North by normal priority. Only after those four phases do the seven new vehicles arrive. South's new request affects the second round.
 
-The round-based example completes **20 phases**, serves **142 vehicles** and records **336 seconds of green**. Final queues are 1, 0, 5 and 2. The [Step 7 reference report](examples/step7-report.txt) has different totals because Step 7 selects only one road per cycle.
+The Extended Round-Based MIPS32 Controller completes **20 phases**, serves **142 vehicles** and records **336 seconds of green**. Final queues are 1, 0, 5 and 2. The [Original Simulation Report](examples/step7-report.txt) shows different totals for the same input because the Original MIPS32 Controller serves at most one road per cycle.
 
 ## Testing
 
-All 36 tests passed in a clean Windows checkout with Python 3.13.14, Panda3D 1.10.16, Java 25 and MARS 4.5. The suite covers the original Step 7 controller, round order, emergency arrivals, input validation, report consistency, playback and 3D movement.
+All 36 tests passed in a clean Windows checkout with Python 3.13.14, Panda3D 1.10.16, Java 25 and MARS 4.5. The suite covers both MIPS32 controllers, phase order within each round, emergency arrivals, input validation, report consistency, playback and 3D movement.
 
 Run the full suite in a Windows desktop session with Java, the JAR, Tkinter and Panda3D available. Tests open real windows.
 
@@ -200,14 +207,14 @@ py -3.13 -m unittest discover -s tests -p test_rounds.py -v
 
 ```text
 Adaptive-Traffic-Signal-Management-System/
-├── AdaptiveTrafficSystem_RoundBased.asm   Main MIPS controller
-├── AdaptiveTrafficSystem.asm              Step 7 controller
-├── game3d/                               Panda3D viewer and 3D motion
+├── AdaptiveTrafficSystem_RoundBased.asm   Extended Round-Based MIPS32 Controller
+├── AdaptiveTrafficSystem.asm              Original MIPS32 Controller
+├── game3d/                               3D Traffic Simulator
 ├── gui/                                  Wizard, shared timeline and Tkinter viewers
 ├── traffic_engine/                       Validators, runners and parsers
 ├── tests/                                MIPS, Tkinter and Panda3D tests
 ├── docs/                                 Screenshots and round guide
-├── examples/step7-report.txt             Step 7 regression fixture
+├── examples/step7-report.txt             Original Simulation Report
 ├── tools/README.md                       MARS installation and verification
 ├── traffic.txt                           Sample input for both controllers
 ├── requirements.txt
